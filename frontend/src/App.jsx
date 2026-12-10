@@ -22,13 +22,16 @@ const labels = {
   current_smoker: 'Current smoking', diabetes: 'Self-reported diabetes',
 };
 
-function PulseIcon() {
-  return (
-    <svg viewBox="0 0 42 42" width="34" height="34" aria-hidden="true">
-      <rect width="42" height="42" rx="12" fill="#d2f5ec" />
-      <path d="M7 22h8l3-7 5 14 4-9h8" fill="none" stroke="#0b776e" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+const iconPaths = {
+  profile: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M17 8h5 M17 12h4',
+  database: 'M3 6c0-4 18-4 18 0s-18 4-18 0z M3 6v12c0 4 18 4 18 0V6 M3 12c0 4 18 4 18 0',
+  flask: 'M8 3h8 M10 3v6l-6 10a1.4 1.4 0 0 0 1.2 2h13.6a1.4 1.4 0 0 0 1.2-2L14 9V3 M7 15h10',
+  activity: 'M2 12h5l3-8 4 16 3-8h5',
+  book: 'M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2z M12 6v15',
+};
+
+function Icon({ name }) {
+  return <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={iconPaths[name]} /></svg>;
 }
 
 function PrintIcon() {
@@ -49,7 +52,7 @@ function NumericField({ id, label, unit, value, onChange, hint, required, min, m
         <input
           id={id} name={id} type="number" inputMode="decimal" step={id === 'age_years' ? '1' : 'any'}
           min={min} max={max} value={value} required={required}
-          placeholder={required ? 'Required' : 'Leave blank if unknown'}
+          placeholder={required ? 'Required' : 'Unknown'}
           onChange={(event) => onChange(id, event.target.value)}
         />
         {unit && <span className="unit">{unit}</span>}
@@ -240,13 +243,15 @@ function PrintableReport({ result, form, bmi, modelInfo }) {
   );
 }
 
-function Results({ assessment }) {
+function Results({ assessment, loading }) {
   if (!assessment) {
     return (
-      <div className="empty-result">
-        <div className="empty-graphic" aria-hidden="true"><span>10</span><small>years</small></div>
-        <h3>Ready for a synthetic case</h3>
-        <p>Choose an example or complete the fields, then calculate to see the model estimate and the factors behind it.</p>
+      <div className="empty-result" role="status">
+        <div className="signal-paper" aria-hidden="true">
+          <svg viewBox="0 0 320 60" fill="none" preserveAspectRatio="none"><path d="M0 38h78q5 0 8-4l5-5 8 9h18l5 6 9-36 10 46 9-21 6 5h21q7-1 12-8t14 2l6 6h111" /></svg>
+        </div>
+        <h4>{loading ? 'Calculating estimate…' : 'Awaiting calculation'}</h4>
+        <p>Calculate a profile to see its 10-year estimate, contributing factors, and input quality.</p>
       </div>
     );
   }
@@ -266,21 +271,7 @@ function Results({ assessment }) {
         </div>
       </div>
 
-      <div className="result-actions">
-        <button
-          type="button"
-          className="btn-print"
-          onClick={() => window.print()}
-          aria-label="Print or save synthetic case assessment report as PDF"
-        >
-          <PrintIcon />
-          <span>Print / Save as PDF</span>
-        </button>
-      </div>
-
       <div className="research-alert"><strong>Research output only.</strong> This probability has not been clinically validated or recalibrated for an individual patient.</div>
-
-      <PreventionExplainer result={result} inputs={inputs} />
 
       <div className="section-heading"><h3>What shaped this estimate</h3><span>Relative to the development-sample reference</span></div>
       <div className="factor-list">
@@ -296,6 +287,7 @@ function Results({ assessment }) {
           {result.outside_training_range.length > 0 && <p className="warning">Outside the development data's observed range: {result.outside_training_range.map((field) => labels[field]).join(', ')}. Check these entries.</p>}
         </div>
       </div>
+      <PreventionExplainer result={result} inputs={inputs} />
       <p className="model-note">Model: logistic baseline · US NHANES 1999-2006 development data · uncalibrated</p>
     </div>
   );
@@ -305,8 +297,16 @@ function App() {
   const [form, setForm] = useState(examples.a);
   const [assessment, setAssessment] = useState(null);
   const result = assessment?.result;
+  const outputHeading = useRef(null);
+  const example = Object.keys(examples).find((key) =>
+    Object.entries(examples[key]).every(([field, value]) => form[field] === value)
+  );
+
+  useEffect(() => {
+    if (assessment) outputHeading.current?.focus();
+  }, [assessment]);
   const pendingPrediction = useRef(null);
-  const [modelInfo, setModelInfo] = useState(null);
+  const [modelInfo, setModelInfo] = useState(undefined);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -371,6 +371,9 @@ function App() {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
         signal: request.signal,
       });
+      if (!response.headers.get('content-type')?.includes('application/json')) {
+        throw new Error('The local model service is unavailable. Check the API connection and try again.');
+      }
       const body = await response.json();
       if (pendingPrediction.current !== request) return;
       if (!response.ok) {
@@ -392,33 +395,58 @@ function App() {
 
   return (
     <>
-      <div className="site-shell">
+      <div className="site-shell" id="top">
       <header className="site-header">
         <div className="header-inner">
-          <div className="brand"><PulseIcon /><span><strong>CardioRisk</strong><small>RESEARCH LAB</small></span></div>
-          <div className="header-right"><span className={`status-dot${modelInfo ? '' : ' offline'}`} />{modelInfo ? 'Local model ready' : 'Connect the local API'}<span className="header-divider" /><span className="prototype-tag">PROTOTYPE 01</span></div>
+          <a className="brand" href="#top" aria-label="CardioRisk Research Lab home">
+            <img src="/favicon.svg" alt="" width="38" height="38" />
+            <span>CardioRisk <small>Research Lab</small></span>
+          </a>
+          <nav aria-label="Page sections">
+            <a href="#workspace">Workspace</a>
+            <a href="#model-notes">Model notes</a>
+          </nav>
+          <span className="connection"><i className={modelInfo ? 'online' : ''} />{modelInfo === undefined ? 'Connecting…' : modelInfo ? 'Model connected' : 'API offline'}</span>
         </div>
       </header>
 
       <main>
-        <section className="hero">
-          <div className="hero-content">
-            <div className="eyebrow">EXPLAINABLE CARDIOVASCULAR RISK RESEARCH</div>
-            <h1>Understand the estimate.<br /><span>See what shapes it.</span></h1>
-            <p>Explore a 10-year cardiovascular mortality model with synthetic examples. Each estimate is paired with its model factors and input-quality context.</p>
-            <div className="hero-meta"><span><span className="meta-mark">01</span> Eight baseline inputs</span><span><span className="meta-mark">02</span> Transparent model factors</span><span><span className="meta-mark">03</span> Research use only</span></div>
+        <section className="hero" aria-labelledby="hero-title">
+          <div className="hero-inner">
+            <div className="hero-content">
+              <p className="eyebrow"><span className="short-rule" /> Cardiovascular research</p>
+              <h1 id="hero-title">Cardiovascular<br /><em>risk explorer.</em></h1>
+              <p className="hero-description">Explore how eight baseline factors shape a 10-year cardiovascular mortality estimate for a synthetic profile.</p>
+              <div className="hero-meta"><span><Icon name="database" /> NHANES 1999–2008</span><span><Icon name="flask" /> Research use only</span></div>
+            </div>
+            <figure className="anatomy">
+              <div className="plate-grid" aria-hidden="true"><i /><i /></div>
+              <img src="/heart-engraving.webp" width="620" height="775" alt="An anatomical engraving of the human heart" />
+              <figcaption>Human heart <span>/</span> Anterior view</figcaption>
+            </figure>
           </div>
-          <div className="hero-art" aria-hidden="true"><div className="art-orbit orbit-one" /><div className="art-orbit orbit-two" /><div className="art-core"><svg viewBox="0 0 220 130"><path d="M0 67h48l16-32 30 66 24-50 16 16h86" fill="none" stroke="#b7f8eb" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg></div></div>
         </section>
 
-        <div className="workspace-intro"><div><div className="eyebrow">INTERACTIVE RESEARCH DEMO</div><h2>Explore a synthetic patient profile</h2><p>Use an example or enter invented values. Do not enter a real person's health information.</p></div><span className="method-tag">US NHANES DATA · 1999-2008</span></div>
-
+        <div className="workspace-intro" id="workspace">
+          <h2>Assessment workspace</h2>
+          <p>Choose an example or enter invented values. Use synthetic profiles only.</p>
+        </div>
         <div className="workspace-grid">
           <section className="panel form-panel" aria-labelledby="form-title">
-            <div className="panel-header"><div><span className="step-number">01</span><h3 id="form-title">Baseline information</h3></div><span className="completeness">{completeCount} / 8 supplied</span></div>
-            <div className="example-strip"><span>Start with an example</span><div><button type="button" onClick={() => loadExample('a')}>Example A</button><button type="button" onClick={() => loadExample('b')}>Example B</button></div></div>
+            <div className="panel-header">
+              <h3 id="form-title"><Icon name="profile" />Baseline profile</h3>
+              <div className="completeness"><span>{completeCount} of 8 supplied</span><progress max="8" value={completeCount} aria-label="Supplied model inputs" /></div>
+            </div>
+            <div className="example-strip">
+              <span>Sample profile</span>
+              <div>{Object.keys(examples).map((key) => (
+                <button key={key} type="button" aria-pressed={example === key} onClick={() => loadExample(key)}>
+                  Example {key.toUpperCase()}
+                </button>
+              ))}</div>
+            </div>
             <form onSubmit={submit}>
-              <div className="form-section"><h4>Personal characteristics</h4><div className="fields two"><NumericField id="age_years" label="Age" unit="years" value={form.age_years} onChange={update} required min="40" max="79" hint="Model studied ages 40-79" /><SelectField id="recorded_category" label="NHANES recorded category" value={form.recorded_category} onChange={update} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} hint="Two categories available in the source data" /></div></div>
+              <div className="form-section"><h4>Personal characteristics</h4><div className="fields two"><NumericField id="age_years" label="Age" unit="years" value={form.age_years} onChange={update} required min="40" max="79" hint="Studied ages 40–79" /><SelectField id="recorded_category" label="NHANES recorded category" value={form.recorded_category} onChange={update} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} hint="Two categories available in the source data" /></div></div>
               <div className="form-section">
                 <h4>Measurements</h4>
                 <div className="fields two">
@@ -441,32 +469,24 @@ function App() {
             </form>
           </section>
 
-          <section className="panel output-panel" aria-labelledby="output-title">
-            <div className="panel-header">
-              <div>
-                <span className="step-number">02</span>
-                <h3 id="output-title">Assessment view</h3>
+          <div className="sidebar">
+            <section className="panel output-panel" aria-labelledby="output-title" aria-busy={loading}>
+              <div className="panel-header">
+                <h3 id="output-title" ref={outputHeading} tabIndex="-1"><Icon name="activity" />Model estimate</h3>
+                {result && <button type="button" className="btn-print" onClick={() => window.print()} aria-label="Print or save synthetic case report as PDF"><PrintIcon /> Print / PDF</button>}
               </div>
-              <div className="panel-header-actions">
-                <button
-                  type="button"
-                  className="btn-print-compact"
-                  onClick={() => window.print()}
-                  disabled={!result}
-                  title={result ? 'Print or save synthetic case report as PDF' : 'Calculate an assessment first'}
-                  aria-label="Print or save synthetic case report as PDF"
-                >
-                  <PrintIcon />
-                  <span>Print / PDF</span>
-                </button>
-                <span className="research-pill">RESEARCH ONLY</span>
-              </div>
-            </div>
-            <Results assessment={assessment} />
-          </section>
+              <Results assessment={assessment} loading={loading} />
+            </section>
+            <aside className="model-notes" id="model-notes" aria-labelledby="notes-title">
+              <h3 id="notes-title"><Icon name="book" />Model notes</h3>
+              <dl>
+                <dt>Outcome</dt><dd>Death from heart disease or cerebrovascular disease within 10 years.</dd>
+                <dt>Source population</dt><dd>US NHANES adults aged 40–79 without reported prior cardiovascular disease.</dd>
+                <dt>Limitations</dt><dd>Estimates are preliminary and uncalibrated. Clinical use requires local validation and governance.</dd>
+              </dl>
+            </aside>
+          </div>
         </div>
-
-        <section className="context-band"><div><span className="context-num">01</span><h3>A defined outcome</h3><p>The model estimates death from heart disease or cerebrovascular disease within 10 years, not whether someone currently has heart disease.</p></div><div><span className="context-num">02</span><h3>Source population</h3><p>It was developed from US NHANES adults aged 40-79 without reported prior cardiovascular disease.</p></div><div><span className="context-num">03</span><h3>Research limitations</h3><p>Probabilities are preliminary and uncalibrated. Local clinical validation and governance are required before any patient-care use.</p></div></section>
       </main>
       <footer><div className="footer-inner"><span>CardioRisk Research Lab · University prototype</span><span>No diagnosis · No treatment recommendation · Synthetic cases only</span></div></footer>
     </div>
