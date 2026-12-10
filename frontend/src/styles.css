@@ -66,6 +66,7 @@ form { padding: 0 27px 23px; }
 .fields.two { grid-template-columns: 1fr 1fr; }
 .field { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
 .field-label { color: #223f4b; font-size: 12px; font-weight: 690; }
+.bmi-result { display: flex; align-items: center; min-height: 42px; color: #285d5a; font-size: 14px; font-weight: 650; }
 .optional { font-size: 10px; color: #92a4a5; font-weight: 500; }
 .input-wrap { position: relative; display: flex; align-items: center; }
 .field input, .field select { width: 100%; height: 42px; background: #fbfdfc; border: 1px solid #cfdedb; border-radius: 7px; color: #1b3b47; outline: none; padding: 0 11px; font-size: 13px; }
@@ -98,6 +99,15 @@ form { padding: 0 27px 23px; }
 .ring > span { display: grid; align-content: center; text-align: center; width: 100%; height: 100%; border-radius: 50%; background: #205b60; font-size: 20px; font-weight: 800; line-height: 1; }
 .ring small { color: #a9e4d9; font-size: 7px; letter-spacing: .15em; margin-top: 4px; }
 .research-alert { color: #775825; background: #fcf5e8; border: 1px solid #efdfbb; padding: 10px 12px; border-radius: 7px; margin: 14px 0 22px; font-size: 10px; line-height: 1.5; }
+.prevention { margin: 0 0 24px; padding: 18px; border: 1px solid #d7e8e4; border-radius: 10px; background: #f2f9f6; }
+.prevention h3 { margin: 0 0 8px; color: #183c48; font-size: 17px; }
+.prevention h4 { margin: 16px 0 2px; color: #285d5a; font-size: 13px; }
+.prevention p { margin: 4px 0; color: #3e5d65; font-size: 12px; line-height: 1.55; }
+.prevention-steps { list-style: none; margin: 0; padding: 0; }
+.prevention-steps li { padding: 10px 0; border-bottom: 1px solid #d7e8e4; }
+.prevention-steps strong { color: #183c48; font-size: 13px; }
+.prevention-steps a { color: #066a60; font-size: 11px; text-underline-offset: 2px; }
+.prevention .prevention-note { margin: 10px 0 0; font-size: 11px; }
 .section-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 16px; }
 .section-heading h3 { color: #183c48; font-size: 15px; letter-spacing: -.02em; margin: 0; }
 .section-heading span { color: #94a7a6; font-size: 9px; text-align: right; }

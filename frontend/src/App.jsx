@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import PreventionExplainer from './PreventionExplainer';
 
 const examples = {
   a: {
     age_years: '45', recorded_category: 'female', systolic_bp_mmhg: '120',
-    bmi: '25.4', total_cholesterol_mg_dl: '190', hdl_cholesterol_mg_dl: '58',
+    height_cm: '165', weight_kg: '69.2', total_cholesterol_mg_dl: '190', hdl_cholesterol_mg_dl: '58',
     current_smoker: 'no', diabetes: 'no',
   },
   b: {
     age_years: '68', recorded_category: 'male', systolic_bp_mmhg: '164',
-    bmi: '31.2', total_cholesterol_mg_dl: '255', hdl_cholesterol_mg_dl: '38',
+    height_cm: '175', weight_kg: '95.6', total_cholesterol_mg_dl: '255', hdl_cholesterol_mg_dl: '38',
     current_smoker: 'yes', diabetes: 'yes',
   },
 };
@@ -87,7 +88,7 @@ function FactorRow({ factor, maximum }) {
   );
 }
 
-function PrintableReport({ result, form, modelInfo }) {
+function PrintableReport({ result, form, bmi, modelInfo }) {
   if (!result) return null;
 
   const populationText = modelInfo?.population ||
@@ -103,7 +104,7 @@ function PrintableReport({ result, form, modelInfo }) {
     { label: 'Age', value: `${form.age_years} years`, key: 'age_years' },
     { label: 'Recorded category', value: form.recorded_category === 'male' ? 'Male' : 'Female', key: 'recorded_category' },
     { label: 'Systolic blood pressure', value: form.systolic_bp_mmhg ? `${form.systolic_bp_mmhg} mmHg` : 'Not provided (imputed)', key: 'systolic_bp_mmhg' },
-    { label: 'Body mass index', value: form.bmi ? `${form.bmi} kg/m²` : 'Not provided (imputed)', key: 'bmi' },
+    { label: 'Calculated BMI', value: bmi !== null ? `${bmi.toFixed(1)} kg/m² (${form.height_cm} cm, ${form.weight_kg} kg)` : 'Missing (imputed)', key: 'bmi' },
     { label: 'Total cholesterol', value: form.total_cholesterol_mg_dl ? `${form.total_cholesterol_mg_dl} mg/dL` : 'Not provided (imputed)', key: 'total_cholesterol_mg_dl' },
     { label: 'HDL cholesterol', value: form.hdl_cholesterol_mg_dl ? `${form.hdl_cholesterol_mg_dl} mg/dL` : 'Not provided (imputed)', key: 'hdl_cholesterol_mg_dl' },
     { label: 'Current smoking', value: form.current_smoker === 'yes' ? 'Yes' : form.current_smoker === 'no' ? 'No' : 'Unknown (imputed)', key: 'current_smoker' },
@@ -239,8 +240,8 @@ function PrintableReport({ result, form, modelInfo }) {
   );
 }
 
-function Results({ result }) {
-  if (!result) {
+function Results({ assessment }) {
+  if (!assessment) {
     return (
       <div className="empty-result">
         <div className="empty-graphic" aria-hidden="true"><span>10</span><small>years</small></div>
@@ -250,6 +251,7 @@ function Results({ result }) {
     );
   }
 
+  const { result, inputs } = assessment;
   const maxFactor = Math.max(...result.factors.map((factor) => Math.abs(factor.log_odds_contribution)), 0.01);
   return (
     <div className="result-content" aria-live="polite">
@@ -278,6 +280,8 @@ function Results({ result }) {
 
       <div className="research-alert"><strong>Research output only.</strong> This probability has not been clinically validated or recalibrated for an individual patient.</div>
 
+      <PreventionExplainer result={result} inputs={inputs} />
+
       <div className="section-heading"><h3>What shaped this estimate</h3><span>Relative to the development-sample reference</span></div>
       <div className="factor-list">
         {result.factors.slice(0, 6).map((factor) => <FactorRow key={factor.field} factor={factor} maximum={maxFactor} />)}
@@ -299,7 +303,9 @@ function Results({ result }) {
 
 function App() {
   const [form, setForm] = useState(examples.a);
-  const [result, setResult] = useState(null);
+  const [assessment, setAssessment] = useState(null);
+  const result = assessment?.result;
+  const pendingPrediction = useRef(null);
   const [modelInfo, setModelInfo] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -309,34 +315,53 @@ function App() {
       .then(setModelInfo).catch(() => setModelInfo(null));
   }, []);
 
-  const completeCount = useMemo(() => [
-    form.age_years, form.recorded_category, form.systolic_bp_mmhg, form.bmi,
+  const heightMetres = Number(form.height_cm) / 100;
+  const weightKg = Number(form.weight_kg);
+  const calculatedBmi = heightMetres > 0 && weightKg > 0
+    ? Number((weightKg / heightMetres ** 2).toFixed(1))
+    : null;
+  const bmi = Number.isFinite(calculatedBmi) && calculatedBmi > 0 ? calculatedBmi : null;
+  const completeCount = [
+    form.age_years, form.recorded_category, form.systolic_bp_mmhg, bmi,
     form.total_cholesterol_mg_dl, form.hdl_cholesterol_mg_dl,
     form.current_smoker, form.diabetes,
-  ].filter((value) => value !== '').length, [form]);
+  ].filter((value) => value !== '' && value !== null).length;
+
+  function clearAssessment() {
+    pendingPrediction.current?.abort();
+    pendingPrediction.current = null;
+    setLoading(false);
+    setAssessment(null);
+    setError('');
+  }
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
-    setResult(null);
-    setError('');
+    clearAssessment();
   }
 
   function loadExample(key) {
     setForm({ ...examples[key] });
-    setResult(null);
-    setError('');
+    clearAssessment();
   }
 
   async function submit(event) {
     event.preventDefault();
+    if (form.height_cm && form.weight_kg && bmi === null) {
+      setError('Check the height in centimetres and weight in kilograms.');
+      return;
+    }
+    pendingPrediction.current?.abort();
+    const request = new AbortController();
+    pendingPrediction.current = request;
     setLoading(true);
     setError('');
-    setResult(null);
+    setAssessment(null);
     const numeric = (value) => value.trim() === '' ? null : Number(value);
     const yesNo = (value) => value === '' ? null : value === 'yes';
     const payload = {
       age_years: Number(form.age_years), recorded_category: form.recorded_category,
-      systolic_bp_mmhg: numeric(form.systolic_bp_mmhg), bmi: numeric(form.bmi),
+      systolic_bp_mmhg: numeric(form.systolic_bp_mmhg), bmi,
       total_cholesterol_mg_dl: numeric(form.total_cholesterol_mg_dl),
       hdl_cholesterol_mg_dl: numeric(form.hdl_cholesterol_mg_dl),
       current_smoker: yesNo(form.current_smoker), diabetes: yesNo(form.diabetes),
@@ -344,17 +369,24 @@ function App() {
     try {
       const response = await fetch('/api/predict', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        signal: request.signal,
       });
       const body = await response.json();
+      if (pendingPrediction.current !== request) return;
       if (!response.ok) {
         const detail = Array.isArray(body.detail) ? body.detail.map((item) => item.msg).join(' · ') : body.detail;
         throw new Error(detail || 'The assessment could not be calculated.');
       }
-      setResult(body);
+      setAssessment({ result: body, inputs: payload });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not connect to the local API.');
+      if (pendingPrediction.current === request) {
+        setError(caught instanceof Error ? caught.message : 'Could not connect to the local API.');
+      }
     } finally {
-      setLoading(false);
+      if (pendingPrediction.current === request) {
+        pendingPrediction.current = null;
+        setLoading(false);
+      }
     }
   }
 
@@ -387,7 +419,20 @@ function App() {
             <div className="example-strip"><span>Start with an example</span><div><button type="button" onClick={() => loadExample('a')}>Example A</button><button type="button" onClick={() => loadExample('b')}>Example B</button></div></div>
             <form onSubmit={submit}>
               <div className="form-section"><h4>Personal characteristics</h4><div className="fields two"><NumericField id="age_years" label="Age" unit="years" value={form.age_years} onChange={update} required min="40" max="79" hint="Model studied ages 40-79" /><SelectField id="recorded_category" label="NHANES recorded category" value={form.recorded_category} onChange={update} options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} hint="Two categories available in the source data" /></div></div>
-              <div className="form-section"><h4>Measurements</h4><div className="fields two"><NumericField id="systolic_bp_mmhg" label="Systolic blood pressure" unit="mmHg" value={form.systolic_bp_mmhg} onChange={update} /><NumericField id="bmi" label="Body mass index" unit="kg/m²" value={form.bmi} onChange={update} /></div></div>
+              <div className="form-section">
+                <h4>Measurements</h4>
+                <div className="fields two">
+                  <NumericField id="height_cm" label="Height" unit="cm" value={form.height_cm} onChange={update} min="0.01" />
+                  <NumericField id="weight_kg" label="Weight" unit="kg" value={form.weight_kg} onChange={update} min="0.01" />
+                  <NumericField id="systolic_bp_mmhg" label="Systolic blood pressure" unit="mmHg" value={form.systolic_bp_mmhg} onChange={update} />
+                  <div className="field">
+                    <label className="field-label" htmlFor="calculated-bmi">Calculated BMI</label>
+                    <output className="bmi-result" id="calculated-bmi" htmlFor="height_cm weight_kg">
+                      {bmi === null ? 'Enter height and weight' : `${bmi.toFixed(1)} kg/m²`}
+                    </output>
+                  </div>
+                </div>
+              </div>
               <div className="form-section"><h4>Laboratory values</h4><div className="fields two"><NumericField id="total_cholesterol_mg_dl" label="Total cholesterol" unit="mg/dL" value={form.total_cholesterol_mg_dl} onChange={update} /><NumericField id="hdl_cholesterol_mg_dl" label="HDL cholesterol" unit="mg/dL" value={form.hdl_cholesterol_mg_dl} onChange={update} /></div></div>
               <div className="form-section"><h4>History & lifestyle</h4><div className="fields two"><SelectField id="current_smoker" label="Current smoking" value={form.current_smoker} onChange={update} options={[{ value: '', label: 'Unknown' }, { value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }]} /><SelectField id="diabetes" label="Self-reported diabetes" value={form.diabetes} onChange={update} options={[{ value: '', label: 'Unknown' }, { value: 'no', label: 'No' }, { value: 'yes', label: 'Yes' }]} /></div></div>
               {error && <div className="error-box" role="alert">{error}</div>}
@@ -417,7 +462,7 @@ function App() {
                 <span className="research-pill">RESEARCH ONLY</span>
               </div>
             </div>
-            <Results result={result} form={form} modelInfo={modelInfo} />
+            <Results assessment={assessment} />
           </section>
         </div>
 
@@ -425,7 +470,7 @@ function App() {
       </main>
       <footer><div className="footer-inner"><span>CardioRisk Research Lab · University prototype</span><span>No diagnosis · No treatment recommendation · Synthetic cases only</span></div></footer>
     </div>
-    <PrintableReport result={result} form={form} modelInfo={modelInfo} />
+    <PrintableReport result={result} form={form} bmi={bmi} modelInfo={modelInfo} />
   </>
   );
 }
