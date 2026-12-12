@@ -64,3 +64,21 @@ def test_outside_training_range_is_flagged():
     response = client.post("/api/predict", json={**EXAMPLE, "systolic_bp_mmhg": 300})
     assert response.status_code == 200
     assert response.json()["outside_training_range"] == ["systolic_bp_mmhg"]
+
+
+def test_guided_interview_matches_the_profile_form():
+    values = {**EXAMPLE, "hdl_cholesterol_mg_dl": None}
+    direct = client.post("/api/predict", json=values)
+    guided = client.post("/api/interview/predict", json={**values, "prior_cvd": "no"})
+
+    assert guided.status_code == direct.status_code == 200
+    assert guided.headers["cache-control"] == "no-store"
+    assert guided.json() == direct.json()
+
+
+@pytest.mark.parametrize("history", [{}, {"prior_cvd": "yes"}, {"prior_cvd": "unknown"}])
+def test_guided_interview_requires_confirmed_eligible_history(history):
+    response = client.post("/api/interview/predict", json={**EXAMPLE, **history})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "prior_cvd"]

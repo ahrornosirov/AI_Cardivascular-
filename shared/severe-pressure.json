@@ -1,0 +1,10 @@
+{
+  "systolicAbove": 180,
+  "diastolicAbove": 120,
+  "guidance": {
+    "title": "Get prompt help for a very high blood pressure reading",
+    "text": "If you have new chest pain, shortness of breath, back pain, numbness, weakness, vision changes or difficulty speaking, call local emergency services now. If you have no new concerning symptoms, wait at least one minute and measure again. If it is still very high, contact a healthcare professional immediately.",
+    "source": "American Heart Association · When to get help for very high blood pressure",
+    "url": "https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings/when-to-call-911-for-high-blood-pressure"
+  }
+}

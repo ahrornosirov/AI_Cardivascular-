@@ -52,6 +52,28 @@ npm run dev
 
 Open `http://127.0.0.1:5173`. The form accepts the eight modeled variables, flags missing and outside-training-range values, and shows exact logistic-model contributions on the log-odds scale. It deliberately does not assign low/medium/high categories, suggest treatment, or invent an uncertainty score. API documentation is available locally at `http://127.0.0.1:8000/docs`.
 
+Choose **Guided interview** to build a fictional profile one question at a time, correct answers on the review screen, and see the estimate alongside sourced prevention information. The interview checks age and prior cardiovascular history before requesting an estimate. Its emergency button demonstrates an immediate stop and displays links to public guidance. The guided endpoint is `POST /api/interview/predict`, which requires `prior_cvd: "no"`.
+
+**Answer in your own words** sends one fictional reply at a time to the local **Ollama** service through `POST /api/interview/interpret`. Start Ollama in another terminal with `OLLAMA_NO_CLOUD=1 ollama serve` and install the default model with `ollama pull llama3.2:latest` if it is missing. Set `CARDIO_INTERVIEW_MODEL` in the FastAPI process to try another local model. Check the suggested value before accepting it, or keep using the structured controls if Ollama is unavailable. Some phrases trigger the emergency screen before the model is called, including mentions of chest pressure or slurred speech. This phrase check can also stop on historical or negated mentions. The prototype uses English fictional replies.
+
+Run the synthetic comparison with `python -m scripts.evaluate_interview qwen2.5:7b llama3.2:latest` after starting Ollama and installing both models. It checks the exact interpreted status, value, and unit across the same 21 replies and reports each mismatch.
+
+In the development run, both models matched 17 of 21 replies. Llama 3.2 had a lower median response time on the development Mac (1.48 s versus 7.16 s for Qwen 2.5), so it is the demo default. Its four mismatches were requests for clarification on a blood-pressure reading, a height, a weight, and a former-smoking reply. This small fictional set measures interview behavior during development.
+
+### Heart health assistant
+
+Choose **Ask about heart health** in the top navigation. The assistant handles questions and follow-ups about prevention, home blood pressure monitoring, cholesterol, and preparing for a clinician visit. It runs [Qwen3 8B](https://ollama.com/library/qwen3:8b) locally and selects relevant guidance with American Heart Association and CDC links. The included text supports general education. Built-in checks handle common reading questions, possible emergency symptoms, and medication decisions. The reply footer shows the model used for each selected response.
+
+With Ollama running, install the advisory model with `ollama pull qwen3:latest`. Set `CARDIO_ADVICE_MODEL` to select another installed model. If the default model is missing, the backend tries Google's [MedGemma 4B](https://ollama.com/library/medgemma:4b).
+
+The profile form and guided review accept optional diastolic pressure, pulse, and measurement conditions. Very high readings display immediate guidance across entry, results, print and attached chat. Both entry paths require a confirmed answer about prior cardiovascular disease before calculating an estimate. The **Patient summary** shows what was entered, calculated, or left missing. Calculate a fictional profile to open **Explain my risk** and see prevention suggestions based on the confirmed answers.
+
+Enable **Use this fictional assessment** in chat to ask about saved measurements or the estimate. The advice API receives the question, the previous turn’s topics, an optional measurement clarification, and the attached case’s readings and recorded diabetes history when enabled. The routing model receives the question, topic IDs, and whether a case is attached. The browser reads the percentage and factor explanations from the existing prediction result. The browser keeps the conversation in page memory and clears it when the assessment is edited or replaced.
+
+The [handoff retest](docs/qa/cardiorisk-2026-12-12/retest.md) records the browser and conversation checks.
+
+Run `python -m scripts.evaluate_advice medgemma:4b qwen3:latest` to compare model routing on the same 17 fictional questions before the built-in checks. Qwen3 matched 15 of 17 expected decisions in the development run. MedGemma matched 14 of 17. Both missed an unlabeled reading, which now gets a direct clarification in the app.
+
 Run API checks after exporting the model with `python -m pytest -q`. The serialized model in ignored `models/` can be rebuilt from the public cohort; do not load an untrusted replacement artifact. Keep both local servers bound to your own computer and use invented examples only.
 
 ## Planned sequence

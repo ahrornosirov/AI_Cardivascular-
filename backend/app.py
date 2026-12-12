@@ -19,6 +19,9 @@ from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .advice import router as advice_router
+from .interview import router as interview_router
+
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODEL_PATH = ROOT / "models" / "logistic_baseline_v1.joblib"
 
@@ -55,6 +58,10 @@ class AssessmentInput(BaseModel):
         return self
 
 
+class InterviewAssessmentInput(AssessmentInput):
+    prior_cvd: Literal["no"]
+
+
 class Factor(BaseModel):
     field: str
     label: str
@@ -78,6 +85,8 @@ class AssessmentResult(BaseModel):
 
 
 app = FastAPI(title="Cardiovascular Risk Research Demo", version="0.1.0")
+app.include_router(interview_router)
+app.include_router(advice_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -189,3 +198,8 @@ def predict(values: AssessmentInput, response: Response) -> AssessmentResult:
         factors=factors, missing_fields=missing, outside_training_range=outside,
         notice="Research demonstration using synthetic examples only. The estimate is uncalibrated and is not a diagnosis or treatment recommendation.",
     )
+
+
+@app.post("/api/interview/predict", response_model=AssessmentResult)
+def predict_interview(values: InterviewAssessmentInput, response: Response) -> AssessmentResult:
+    return predict(values, response)

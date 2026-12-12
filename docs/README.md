@@ -13,6 +13,8 @@
 
 ## Plans and presentation
 
+- [One-day plan for patient summary, measurements, risk explanations and prevention](plans/patient_features_v1.md)
+- [CardioRisk v1 finalization plan and usability review](plans/finalization_v1.md)
 - [Research and prototype plan (PDF)](plans/cardiovascular_risk_project_plan_v1.pdf)
 - [Research presentation (PowerPoint)](presentations/CardioRisk_Research_Presentation_v2.pptx)
 - [Research protocol](research_protocol_v1.md)
