@@ -198,6 +198,8 @@ def interpret(reply: InterviewReply, response: Response) -> Interpretation:
         return Interpretation(status="answer")
     if INSTRUCTION_REPLY.match(reply.text):
         return Interpretation(status="clarify")
+    if os.getenv("CARDIO_HOSTED") == "1":
+        return Interpretation(status="unavailable")
     try:
         answer = ask_local_model(reply)
     except (httpx.HTTPError, KeyError, TypeError, ValueError):

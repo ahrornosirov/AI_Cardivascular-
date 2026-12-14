@@ -1,29 +1,28 @@
 """FastAPI service for synthetic cardiovascular-mortality examples.
 
-No names or patient identifiers are accepted or stored. Do not expose this
-research service for patient care or an internet-facing deployment.
+Use fictional inputs only. This demonstration is unsuitable for patient care.
 """
 
 from __future__ import annotations
 
-import math
+import json
 import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-import joblib
-import numpy as np
-import pandas as pd
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from .portable import export_parameters, score
 from .advice import router as advice_router
 from .interview import router as interview_router
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODEL_PATH = ROOT / "models" / "logistic_baseline_v1.joblib"
+DEFAULT_MODEL_PATH = ROOT / "backend" / "baseline.json"
+LOCAL_MODEL_PATH = ROOT / "models" / "logistic_baseline_v1.joblib"
+HOSTED = os.getenv("CARDIO_HOSTED") == "1"
 
 LABELS = {
     "age_years": "Age",
@@ -84,7 +83,8 @@ class AssessmentResult(BaseModel):
     notice: str
 
 
-app = FastAPI(title="Cardiovascular Risk Research Demo", version="0.1.0")
+app = FastAPI(title="Cardiovascular Risk Research Demo", version="0.1.0",
+              openapi_url=None if HOSTED else "/openapi.json")
 app.include_router(interview_router)
 app.include_router(advice_router)
 app.add_middleware(
@@ -98,12 +98,16 @@ app.add_middleware(
 
 @lru_cache(maxsize=1)
 def load_artifact() -> dict:
-    path = Path(os.getenv("CARDIO_MODEL_PATH", str(DEFAULT_MODEL_PATH)))
-    if not path.is_file():
-        raise FileNotFoundError(f"Model artifact missing: {path}. Run python scripts/export_demo_model.py")
-    artifact = joblib.load(path)
-    required = {"model", "features", "transformed_feature_names", "reference_transformed", "training_bounds"}
-    if not required.issubset(artifact):
+    path = DEFAULT_MODEL_PATH
+    if not HOSTED:
+        default = LOCAL_MODEL_PATH if LOCAL_MODEL_PATH.exists() else DEFAULT_MODEL_PATH
+        path = Path(os.getenv("CARDIO_MODEL_PATH", str(default)))
+    if path.suffix == ".joblib":
+        import joblib
+        return export_parameters(joblib.load(path))
+    artifact = json.loads(path.read_text())
+    if (set(artifact.get("terms", {})) != set(LABELS)
+            or artifact.get("features") != list(artifact["terms"])):
         raise ValueError("Model artifact is incomplete")
     return artifact
 
@@ -122,7 +126,7 @@ def model_info() -> dict:
     try:
         artifact = load_artifact()
     except (FileNotFoundError, ValueError) as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise HTTPException(status_code=503, detail="The research model is unavailable.") from error
     return {
         "model_id": artifact["model_id"],
         "outcome": artifact["outcome"],
@@ -135,60 +139,27 @@ def model_info() -> dict:
     }
 
 
-def as_row(values: AssessmentInput, features: list[str]) -> tuple[pd.DataFrame, list[str]]:
-    raw = values.model_dump()
-    raw["gender_code"] = 1 if raw.pop("recorded_category") == "male" else 2
-    for field in ("current_smoker", "diabetes"):
-        if raw[field] is not None:
-            raw[field] = int(raw[field])
-    missing = [field for field in features if raw[field] is None]
-    row = pd.DataFrame([{field: np.nan if raw[field] is None else raw[field] for field in features}])
-    return row, missing
-
-
-def explain(artifact: dict, row: pd.DataFrame, missing: list[str]) -> tuple[list[Factor], float]:
-    model = artifact["model"]
-    transformed = model.named_steps["preprocess"].transform(row)
-    if hasattr(transformed, "toarray"):
-        transformed = transformed.toarray()
-    transformed = np.asarray(transformed, dtype=float)[0]
-    reference = np.asarray(artifact["reference_transformed"], dtype=float)
-    names = artifact["transformed_feature_names"]
-    coefficients = model.named_steps["model"].coef_[0]
-    if not (len(transformed) == len(reference) == len(names) == len(coefficients)):
-        raise ValueError("Fitted model and explanation reference disagree")
-
-    factors = []
-    for field in artifact["features"]:
-        indices = [i for i, name in enumerate(names)
-                   if name == f"numeric__{field}" or name.startswith(f"categorical__{field}_")]
-        if not indices:
-            raise ValueError(f"No fitted feature found for {field}")
-        contribution = float(np.dot(coefficients[indices], transformed[indices] - reference[indices]))
-        direction = "neutral" if abs(contribution) < 1e-10 else ("higher" if contribution > 0 else "lower")
-        factors.append(Factor(
-            field=field, label=LABELS[field], direction=direction,
-            log_odds_contribution=round(contribution, 5), missing=field in missing,
-        ))
-    factors.sort(key=lambda item: abs(item.log_odds_contribution), reverse=True)
-    reference_log_odds = float(model.named_steps["model"].intercept_[0] + np.dot(coefficients, reference))
-    reference_probability = 1 / (1 + math.exp(-reference_log_odds))
-    return factors, reference_probability
-
-
 @app.post("/api/predict", response_model=AssessmentResult)
 def predict(values: AssessmentInput, response: Response) -> AssessmentResult:
     response.headers["Cache-Control"] = "no-store"
     try:
         artifact = load_artifact()
     except (FileNotFoundError, ValueError) as error:
-        raise HTTPException(status_code=503, detail=str(error)) from error
-    row, missing = as_row(values, artifact["features"])
-    probability = float(artifact["model"].predict_proba(row)[0, 1])
-    factors, reference_probability = explain(artifact, row, missing)
+        raise HTTPException(status_code=503, detail="The research model is unavailable.") from error
+    row = values.model_dump()
+    row["gender_code"] = 1 if row.pop("recorded_category") == "male" else 2
+    missing = [field for field in artifact["features"] if row[field] is None]
+    probability, reference_probability, contributions = score(artifact, row)
+    factors = []
+    for field, contribution in contributions.items():
+        direction = "neutral" if abs(contribution) < 1e-10 else ("higher" if contribution > 0 else "lower")
+        factors.append(Factor(
+            field=field, label=LABELS[field], direction=direction,
+            log_odds_contribution=round(contribution, 5), missing=field in missing,
+        ))
+    factors.sort(key=lambda item: abs(item.log_odds_contribution), reverse=True)
     outside = [field for field, limits in artifact["training_bounds"].items()
-               if not pd.isna(row.at[0, field])
-               and not limits["min"] <= float(row.at[0, field]) <= limits["max"]]
+               if row[field] is not None and not limits["min"] <= row[field] <= limits["max"]]
     return AssessmentResult(
         probability=probability,
         percentage=round(probability * 100, 1),

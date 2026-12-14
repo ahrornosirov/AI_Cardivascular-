@@ -1,7 +1,6 @@
 """Checks for the local synthetic-case research endpoint."""
 
 import math
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,8 +8,6 @@ from fastapi.testclient import TestClient
 from backend.app import app
 
 
-MODEL = Path(__file__).resolve().parents[1] / "models" / "logistic_baseline_v1.joblib"
-pytestmark = pytest.mark.skipif(not MODEL.exists(), reason="Run python scripts/export_demo_model.py first")
 client = TestClient(app)
 
 EXAMPLE = {

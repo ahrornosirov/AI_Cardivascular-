@@ -1,0 +1,16 @@
+.*
+*.zip
+*.joblib
+*.md
+**/__pycache__/
+**/node_modules/
+frontend/dist/
+data/
+docs/
+models/
+output/
+results/
+scripts/
+tests/
+tmp/
+requirements-research.txt

@@ -1,0 +1,96 @@
+{
+  "model_id": "logistic-baseline-v1",
+  "population": "US NHANES adults aged 40-79 without reported prior cardiovascular disease",
+  "outcome": "Death from heart disease or cerebrovascular disease within 10 years",
+  "training_n": 8902,
+  "training_events": 274,
+  "training_bounds": {
+    "age_years": {
+      "min": 40.0,
+      "max": 79.0
+    },
+    "systolic_bp_mmhg": {
+      "min": 73.0,
+      "max": 266.0
+    },
+    "bmi": {
+      "min": 12.04,
+      "max": 130.21
+    },
+    "total_cholesterol_mg_dl": {
+      "min": 76.0,
+      "max": 727.0
+    },
+    "hdl_cholesterol_mg_dl": {
+      "min": 8.0,
+      "max": 188.0
+    }
+  },
+  "calibrated": false,
+  "features": [
+    "age_years",
+    "systolic_bp_mmhg",
+    "bmi",
+    "total_cholesterol_mg_dl",
+    "hdl_cholesterol_mg_dl",
+    "gender_code",
+    "current_smoker",
+    "diabetes"
+  ],
+  "intercept": -4.05086210332348,
+  "terms": {
+    "age_years": {
+      "fill": 55.0,
+      "mean": 56.51920916647944,
+      "scale": 11.186950260275326,
+      "coefficient": 0.9150507155224595,
+      "reference": -7.919474507267743e-18
+    },
+    "systolic_bp_mmhg": {
+      "fill": 127.33333333333331,
+      "mean": 129.86759529693703,
+      "scale": 19.876437954959442,
+      "coefficient": 0.33583847193246125,
+      "reference": -7.373591988869146e-16
+    },
+    "bmi": {
+      "fill": 28.01,
+      "mean": 28.90729611323298,
+      "scale": 6.206751607348849,
+      "coefficient": 0.0339807265105294,
+      "reference": 1.8736728387391641e-16
+    },
+    "total_cholesterol_mg_dl": {
+      "fill": 207.0,
+      "mean": 209.3235228038643,
+      "scale": 40.21281604804791,
+      "coefficient": 0.04530915592994282,
+      "reference": 1.840560705169407e-16
+    },
+    "hdl_cholesterol_mg_dl": {
+      "fill": 51.0,
+      "mean": 53.29341720961582,
+      "scale": 15.90434079018675,
+      "coefficient": -0.05173018666530713,
+      "reference": -3.0188787389436687e-16
+    },
+    "gender_code": {
+      "fill": 2.0,
+      "positive": 2.0,
+      "coefficient": -0.4947046071122925,
+      "reference": 0.511008762075938
+    },
+    "current_smoker": {
+      "fill": 0.0,
+      "positive": 1.0,
+      "coefficient": 0.8195737994859993,
+      "reference": 0.21781622107391596
+    },
+    "diabetes": {
+      "fill": 0.0,
+      "positive": 1.0,
+      "coefficient": 0.5930952980076364,
+      "reference": 0.12031004268703661
+    }
+  }
+}

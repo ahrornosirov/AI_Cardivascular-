@@ -302,10 +302,10 @@ export default function GuidedInterview({ examples, onCalculate, onClear, loadin
               onAnswer={saveAnswer} editing={editing}
               onBack={canGoBack ? back : undefined}
             />
-            <FreeTextAnswer
+            {import.meta.env.MODE !== 'hosted' && <FreeTextAnswer
               key={`text-${question.field}`} question={question}
               onConfirm={saveAnswer} onUrgent={stopForSymptoms} formatAnswer={answerLabel}
-            />
+            />}
           </>
         )}
       </div>

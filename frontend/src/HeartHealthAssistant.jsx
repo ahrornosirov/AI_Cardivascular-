@@ -20,7 +20,7 @@ function AssistantReply({ answer, assessment }) {
   if (answer.status === 'unavailable') {
     return (
       <p className="advice-message">
-        The local assistant is unavailable. You can still read the{' '}
+        The assistant is unavailable. You can still read the{' '}
         <a href="https://www.cdc.gov/heart-disease/prevention/" target="_blank" rel="noreferrer">CDC’s prevention guidance</a>.
       </p>
     );
@@ -120,7 +120,9 @@ export default function HeartHealthAssistant({ assessment }) {
       <div className="advice-intro">
         <h2 id="advice-title">Heart health assistant</h2>
         <p>Ask about prevention, understand common measurements, or prepare questions for a clinician.</p>
-        <p>For general education. Keep names and identifying details out of the chat.</p>
+        {import.meta.env.MODE === 'hosted' ? (
+          <p>This demo uses built-in guidance. Questions and attached readings go to the server. Use fictional details only.</p>
+        ) : <p>For general education. Keep names and identifying details out of the chat.</p>}
         <a href="https://www.heart.org/en/about-us/heart-attack-and-stroke-symptoms" target="_blank" rel="noreferrer">Heart attack and stroke warning signs</a>
       </div>
       <div className="advice-conversation">

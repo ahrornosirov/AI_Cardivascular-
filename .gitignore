@@ -15,3 +15,6 @@ frontend/dist/
 /.presentation-build/
 /.proposal-build/
 /output/
+
+.vercel
+.env*

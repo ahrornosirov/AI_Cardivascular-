@@ -462,6 +462,36 @@ def resolve_measurement(question, bp_readings):
     return None
 
 
+# Used only in the hosted demo, after the reading and safety checks.
+HOSTED_TOPICS = {
+    "home_monitor": r"\b(?:at home|home monitor|cuff|measure|measuring|monitoring)\b",
+    "blood_pressure": r"\b(?:blood pressure|bp|systolic|diastolic)\b",
+    "cholesterol": r"\b(?:ldl|hdl|cholesterol|lipids?|triglycerides?)\b",
+    "smoking": r"\b(?:smok\w*|cigarettes?|tobacco|vaping|nicotine)\b",
+    "nutrition": r"\b(?:food|nutrition|diet|eat\w*|meals?|salt|sodium)\b",
+    "activity": r"\b(?:exercise|activity|walk\w*|workouts?)\b",
+    "sleep": r"\b(?:sleep\w*|bedtime)\b",
+    "diabetes": r"\b(?:diabet\w*|blood sugar|glucose)\b",
+    "visit": r"\b(?:visit|appointment|doctor|clinician)\b",
+    "prevention": r"\b(?:prevention|prevent|habits|heart health)\b",
+}
+
+
+def hosted_guidance(question: AdviceRequest) -> AdviceResponse:
+    text = question.question
+    if re.search(r"\b(?:diagnos\w*|prescri\w*|medication|dose|can i safely|safe to exercise)\b", text, re.I):
+        return AdviceResponse(status="clinician", guidance=[CLINICIAN])
+    if re.search(r"\b(?:risk|result|estimate|percentage|score|factors?)\b", text, re.I):
+        if question.case_measurements is not None:
+            return AdviceResponse(status="explain_risk")
+    for topic, pattern in HOSTED_TOPICS.items():
+        if topic == "home_monitor" and not (BP_TOPIC.search(text) or "blood_pressure" in question.previous_topics):
+            continue
+        if re.search(pattern, text, re.I):
+            return AdviceResponse(status="guidance", topics=[topic], guidance=[GUIDANCE[topic]])
+    return AdviceResponse(status="clarify")
+
+
 @router.post("", response_model=AdviceResponse)
 def answer_question(question: AdviceRequest, response: Response) -> AdviceResponse:
     response.headers["Cache-Control"] = "no-store"
@@ -566,6 +596,8 @@ def answer_question(question: AdviceRequest, response: Response) -> AdviceRespon
         number = float(re.search(r"\d+(?:\.\d+)?", text)[0])
         follow = MeasurementTurn(kind="unlabeled", number=number) if number > 0 else None
         return AdviceResponse(status="clarify", guidance=[ASK_FOR_MEASUREMENT], follow_up=follow)
+    if os.getenv("CARDIO_HOSTED") == "1":
+        return hosted_guidance(question)
     try:
         decision, model = select_guidance(question)
     except (httpx.HTTPError, KeyError, TypeError, ValueError):

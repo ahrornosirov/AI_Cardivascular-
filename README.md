@@ -14,7 +14,7 @@ Start with [Research Protocol v1](docs/research_protocol_v1.md), the [data dicti
 
 ## Reproduce the cohort audit
 
-Use a Python environment with packages from `requirements.txt`. From this directory:
+Use a Python environment with packages from `requirements-research.txt`. From this directory:
 
 ```bash
 python scripts/audit_mortality.py
@@ -30,6 +30,14 @@ The [development-only comparison plan](docs/model_comparison_plan_v1.md) fixes t
 
 The [calibration plan](docs/calibration_plan_v1.md) specifies a nested development-only comparison of the original logistic probability, sigmoid calibration, and isotonic calibration. Run `python scripts/compare_calibration.py` after the baseline to reproduce the [calibration result](docs/calibration_results_v1.md). The written selection rule retained the original logistic output for the local demo: neither calibration method improved its Brier score. This does not establish clinical calibration in another population.
 
+## Hosted research demo
+
+The Vercel project uses the repository root. `vercel.json` builds the React app in hosted mode and routes `/api/*` to FastAPI in `api/index.py`. Verify a deployment at `/api/health` and try both invented examples. A and B should display 0.3% and 26.7% respectively.
+
+Use fictional cases only. The hosted app sends inputs and chat questions to the server. It uses the fitted logistic model, guided controls, patient summary, factor explanations, and built-in educational guidance. It does not call Ollama or a third-party AI provider. Free-text interview interpretation and language-model routing require the local setup below.
+
+`backend/baseline.json` contains fitted parameters and aggregate statistics. Run `python -m scripts.export_parameters` after fitting the trusted pipeline to regenerate it. Only the lightweight dependencies in `requirements.txt` are needed for hosted scoring. The research dependencies include the training and testing tools.
+
 ## Run the local web prototype
 
 This is a working **synthetic-case research demo**, not a clinical service. It uses the fixed logistic baseline trained on the 1999-2006 development cohort. Its displayed probability is preliminary and has not been recalibrated or externally validated. The form has no name or identifier field and does not save submitted values.
@@ -37,7 +45,7 @@ This is a working **synthetic-case research demo**, not a clinical service. It u
 Install the Python requirements, build the cohort as above, then fit the local artifact:
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-research.txt
 python scripts/export_demo_model.py
 python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```

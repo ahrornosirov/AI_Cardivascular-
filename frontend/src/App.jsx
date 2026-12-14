@@ -364,7 +364,7 @@ function App() {
         signal: request.signal,
       });
       if (!response.headers.get('content-type')?.includes('application/json')) {
-        throw new Error('The local model service is unavailable. Check the API connection and try again.');
+        throw new Error('The model service is unavailable. Check the API connection and try again.');
       }
       const body = await response.json();
       if (pendingPrediction.current !== request) return;
@@ -375,7 +375,7 @@ function App() {
       setAssessment({ result: body, inputs: payload, profile });
     } catch (caught) {
       if (pendingPrediction.current === request) {
-        setError(caught instanceof Error ? caught.message : 'Could not connect to the local API.');
+        setError(caught instanceof Error ? caught.message : 'Could not connect to the assessment API.');
       }
     } finally {
       if (pendingPrediction.current === request) {
@@ -422,7 +422,7 @@ function App() {
 
         <div className="workspace-intro" id="workspace">
           <h2>Assessment workspace</h2>
-          <p>Choose an example or enter invented values. Use synthetic profiles only.</p>
+          <p>Choose an example or enter invented values. {import.meta.env.MODE === 'hosted' ? 'This demo sends inputs to a server. Never enter real patient data.' : 'Use synthetic profiles only.'}</p>
           <div className="assessment-modes" role="group" aria-label="Assessment mode">
             <button type="button" aria-pressed={mode === 'form'} onClick={() => switchMode('form')}>Profile form</button>
             <button type="button" aria-pressed={mode === 'interview'} onClick={() => switchMode('interview')}>Guided interview</button>
