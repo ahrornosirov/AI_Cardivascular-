@@ -1,4 +1,5 @@
 .*
+!.python-version
 *.zip
 *.joblib
 *.md

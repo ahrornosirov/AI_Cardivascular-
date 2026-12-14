@@ -1,5 +1,7 @@
 # Cardiovascular risk research prototype
 
+[Open the live CardioRisk demo](https://cardio-risk-ai-sigma.vercel.app/) · Use fictional examples only.
+
 This repository begins with the research design for the team's approved title, **AI-Based Cardiovascular Risk Assessment System Using Explainable Machine Learning**. The proposed first model estimates **10-year cardiovascular mortality** from baseline clinical and lifestyle measurements. It is a research decision-support prototype, not a diagnostic tool or a validated clinical risk calculator.
 
 ## Project documents
